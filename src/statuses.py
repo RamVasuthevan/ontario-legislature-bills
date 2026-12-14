@@ -33,7 +33,7 @@ def extract(bill_url: str) -> str:
 
 def transform(parliament,bill_number,bill_title,html_content: str) -> List[StatusInfo]:
     soup = BeautifulSoup(html_content, 'html.parser')
-    table = soup.find('table')
+    table = soup.select_one('div.bill-status-tab table')
     
     status_info_list = []
     

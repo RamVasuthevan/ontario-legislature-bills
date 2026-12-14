@@ -6,7 +6,7 @@ updates:
       interval: "weekly"
       day: "saturday"
   - package-ecosystem: "pip"
-    directory: "scripts/extract-toogoodtogo-invoices"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "saturday"

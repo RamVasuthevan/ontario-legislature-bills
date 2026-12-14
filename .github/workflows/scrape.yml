@@ -2,6 +2,11 @@ name: Download and Push File
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Scrape every session, not only ongoing or changed ones'
+        type: boolean
+        default: false
   schedule:
     - cron: '0 0 1 * *'  # Run at UTC midnight on the first day of every month
 
@@ -27,7 +32,7 @@ jobs:
           pipenv install
 
       - name: Run main.py
-        run: pipenv run python -m src.main
+        run: pipenv run python -m src.main ${{ inputs.full && '--full' || '' }}
 
       - name: Commit and Push if Files Changed
         run: |

@@ -1,5 +1,6 @@
 import csv
 import logging
+import os
 from dataclasses import asdict, dataclass
 from typing import List
 
@@ -56,6 +57,13 @@ def load(bills_data: List[ParliamentInfo]):
         writer.writeheader()
         for bill in bills_data:
             writer.writerow(asdict(bill))
+
+
+def read_csv() -> List[ParliamentInfo]:
+    if not os.path.exists(CSV_FILENAME):
+        return []
+    with open(CSV_FILENAME, newline="", encoding="utf-8") as csvfile:
+        return [ParliamentInfo(**row) for row in csv.DictReader(csvfile)]
 
 
 if __name__ == "__main__":

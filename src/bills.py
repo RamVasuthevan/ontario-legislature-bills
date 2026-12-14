@@ -1,5 +1,6 @@
 import csv
 import logging
+import os
 from dataclasses import dataclass, field
 from typing import List
 
@@ -99,6 +100,35 @@ def load(bills_data: List[BillInfo]):
                 row[f"sponsor_name{i+1}"] = sponsor.name
                 row[f"sponsor_title{i+1}"] = sponsor.title
             writer.writerow(row)
+
+
+def read_csv() -> List[BillInfo]:
+    if not os.path.exists(CSV_FILENAME):
+        return []
+    bills_data = []
+    with open(CSV_FILENAME, newline="", encoding="utf-8") as csvfile:
+        for row in csv.DictReader(csvfile):
+            sponsors = []
+            i = 1
+            while f"sponsor_name{i}" in row:
+                if row[f"sponsor_name{i}"]:
+                    sponsors.append(
+                        SponsorInfo(
+                            name=row[f"sponsor_name{i}"],
+                            title=row[f"sponsor_title{i}"],
+                        )
+                    )
+                i += 1
+            bills_data.append(
+                BillInfo(
+                    row["parliament"],
+                    row["bill_number"],
+                    row["bill_title"],
+                    row["url_title"],
+                    sponsors,
+                )
+            )
+    return bills_data
 
 
 if __name__ == "__main__":

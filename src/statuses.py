@@ -1,5 +1,6 @@
 import csv
 import logging
+import os
 from dataclasses import asdict, dataclass
 from typing import List
 
@@ -68,6 +69,13 @@ def load(statuses_data: List[StatusInfo]) -> None:
         writer.writeheader()
         for status in statuses_data:
             writer.writerow(asdict(status))
+
+def read_csv() -> List[StatusInfo]:
+    if not os.path.exists(CSV_FILENAME):
+        return []
+    with open(CSV_FILENAME, newline="", encoding="utf-8") as csvfile:
+        return [StatusInfo(**row) for row in csv.DictReader(csvfile)]
+
 
 if __name__ == "__main__":
 

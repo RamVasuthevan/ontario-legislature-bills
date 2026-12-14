@@ -3,11 +3,14 @@ import logging
 import time
 from collections import defaultdict
 
+import requests
+
 from src import bills, log_config, parliaments, statuses
 
 log_config.configure_logging()
 
 WAIT_SECONDS = 1
+MAX_FAILED_STATUS_SHARE = 0.05
 
 
 def session_key(url: str) -> str:
@@ -33,18 +36,27 @@ def scrape_session(parliament):
     bill_data = bills.transform(parliament.url, bill_html_content)
 
     status_data = []
+    failed_statuses = 0
     for bill in bill_data:
         logging.info(
             f"Extracting status data for Bill {bill.bill_number}, {bill.bill_title}, {bill.parliament} from {bill.url_title+statuses.STATUS_URL_SUFFIX}"
         )
-        status_html_content = statuses.extract(bill.url_title)
+        try:
+            status_html_content = statuses.extract(bill.url_title)
+        except requests.RequestException as error:
+            logging.warning(
+                f"Skipping status for Bill {bill.bill_number} in {bill.parliament}: {error}"
+            )
+            failed_statuses += 1
+            time.sleep(WAIT_SECONDS)
+            continue
         time.sleep(WAIT_SECONDS)
         status_data.extend(
             statuses.transform(
                 bill.parliament, bill.bill_number, bill.bill_title, status_html_content
             )
         )
-    return bill_data, status_data
+    return bill_data, status_data, failed_statuses
 
 
 def main(full: bool = False):
@@ -61,11 +73,6 @@ def main(full: bool = False):
 
     to_scrape = sessions_to_scrape(parliament_data, parliaments.read_csv(), full)
 
-    parliaments.load(parliament_data)
-    logging.info(
-        f"Parliament data saved to '{parliaments.CSV_FILENAME}' successfully!"
-    )
-
     old_bills = defaultdict(list)
     for bill in bills.read_csv():
         old_bills[session_key(bill.parliament)].append(bill)
@@ -75,10 +82,14 @@ def main(full: bool = False):
 
     all_bill_data = []
     all_status_data = []
+    scraped_bills = 0
+    failed_statuses = 0
     for parliament in parliament_data:
         key = session_key(parliament.url)
         if key in to_scrape or key not in old_bills:
-            bill_data, status_data = scrape_session(parliament)
+            bill_data, status_data, failed = scrape_session(parliament)
+            scraped_bills += len(bill_data)
+            failed_statuses += failed
         else:
             logging.info(
                 f"Keeping saved data for {parliament.parliament}: the session has ended and was already scraped."
@@ -90,12 +101,22 @@ def main(full: bool = False):
     logging.info(
         f"Bill data extraction and transformation completed. {len(all_bill_data)} records extracted."
     )
-    bills.load(all_bill_data)
-    logging.info(f"Detailed bill data saved to '{bills.CSV_FILENAME}' successfully!")
-
     logging.info(
         f"Status data extraction and transformation completed. {len(all_status_data)} records extracted."
     )
+    if not all_bill_data:
+        raise RuntimeError("No bills were parsed; not overwriting the saved data.")
+    if failed_statuses > MAX_FAILED_STATUS_SHARE * scraped_bills:
+        raise RuntimeError(
+            f"Status pages failed for {failed_statuses} of {scraped_bills} bills; not saving."
+        )
+
+    parliaments.load(parliament_data)
+    logging.info(
+        f"Parliament data saved to '{parliaments.CSV_FILENAME}' successfully!"
+    )
+    bills.load(all_bill_data)
+    logging.info(f"Detailed bill data saved to '{bills.CSV_FILENAME}' successfully!")
     statuses.load(all_status_data)
     logging.info(f"Status data saved to '{statuses.CSV_FILENAME}' successfully!")
 

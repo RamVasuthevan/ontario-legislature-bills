@@ -3,10 +3,9 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import List
 
-import requests
 from bs4 import BeautifulSoup
 
-from src import log_config
+from src import fetch, log_config
 
 log_config.configure_logging()
 
@@ -24,9 +23,7 @@ class ParliamentInfo:
 
 
 def extract() -> str:
-    response = requests.get(PARLIAMENTS_URL)
-    response.raise_for_status()
-    return response.text
+    return fetch.get(PARLIAMENTS_URL)
 
 
 def transform(html_content: str) -> List[ParliamentInfo]:

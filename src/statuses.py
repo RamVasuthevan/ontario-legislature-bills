@@ -3,10 +3,9 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import List
 
-import requests
 from bs4 import BeautifulSoup
 
-from src import log_config
+from src import fetch, log_config
 
 log_config.configure_logging()
 
@@ -27,18 +26,22 @@ class StatusInfo:
 
 def extract(bill_url: str) -> str:
     status_url = bill_url + STATUS_URL_SUFFIX
-    response = requests.get(status_url)
-    response.raise_for_status()
-    return response.text
+    return fetch.get(status_url)
 
 def transform(parliament,bill_number,bill_title,html_content: str) -> List[StatusInfo]:
     soup = BeautifulSoup(html_content, 'html.parser')
     table = soup.select_one('div.bill-status-tab table')
+    if table is None:
+        logging.warning(f"No status table found for Bill {bill_number} in {parliament}")
+        return []
     
     status_info_list = []
     
     for row in table.find_all('tr')[1:]:
         cells = row.find_all('td')
+        if len(cells) < 4:
+            logging.warning(f"Skipping a status row for Bill {bill_number} in {parliament} with {len(cells)} cells")
+            continue
         date = cells[0].text.strip()
         bill_stage = cells[1].text.strip()
         activity = cells[2].text.strip()

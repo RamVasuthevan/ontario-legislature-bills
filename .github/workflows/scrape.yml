@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '0 0 1 * *'  # Run at UTC midnight on the first day of every month
 
+permissions:
+  contents: write
+
 jobs:
   ETL_bills:
     runs-on: ubuntu-latest
@@ -12,11 +15,6 @@ jobs:
     steps:
       - name: Checkout ontario-legislature-bills
         uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.PAT_ONTARIOLEGISLATUREBILLS_SCRAPE }}
-          repository: 'RamVasuthevan/ontario-legislature-bills'
-          path: ontario-legislature-bills
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || 'main' }}
 
       - name: Setup Python and Pipenv
         uses: actions/setup-python@v7
@@ -25,23 +23,21 @@ jobs:
 
       - name: Install dependencies with pipenv
         run: |
-          cd ontario-legislature-bills
           pip install pipenv
           pipenv install
 
       - name: Run main.py
-        run: |
-          cd ontario-legislature-bills
-          pipenv run python -m src.main
+        run: pipenv run python -m src.main
 
       - name: Commit and Push if Files Changed
         run: |
-          cd ontario-legislature-bills
           git config user.name "Automated"
           git config user.email "actions@users.noreply.github.com"
-          git add .
-          timestamp=$(date -u)
-          # Extract branch name from github.ref, assuming it's in refs/heads/branch_name format
-          branch_name=$(echo $GITHUB_REF | sed -e "s/^refs\/heads\///")
-          git commit -m "Downloaded: ${timestamp}: commit: ${{github.sha}}" || exit 0
-          git push origin HEAD:$branch_name --force
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > last_run.txt
+          git add parliaments.csv bills.csv statuses.csv last_run.txt
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -m "Downloaded: $(date -u): commit: ${GITHUB_SHA}"
+          git push

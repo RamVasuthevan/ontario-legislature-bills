@@ -3,10 +3,9 @@ import logging
 from dataclasses import dataclass, field
 from typing import List
 
-import requests
 from bs4 import BeautifulSoup
 
-from src import log_config
+from src import fetch, log_config
 
 log_config.configure_logging()
 
@@ -30,44 +29,52 @@ class BillInfo:
 
 
 def extract(parliament_url) -> str:
-    response = requests.get(parliament_url)
-    response.raise_for_status()
-    return response.text
+    return fetch.get(parliament_url)
 
 
 def transform(parliament: str, html_content: str) -> List[BillInfo]:
     soup = BeautifulSoup(html_content, "html.parser")
     table = soup.find("table", class_="views-table views-view-table cols-3")
+    if table is None or table.find("tbody") is None:
+        logging.warning(f"No bills table found for {parliament}")
+        return []
 
     rows = table.find("tbody").find_all("tr")
     bill_info_list = []
 
     for row in rows:
-        cols = row.find_all("td")
-        bill_number = cols[0].text.strip()
-        bill_link_element = cols[1].find("a")
-        bill_title = bill_link_element.text.strip() if bill_link_element else ""
-        url_title = ROOT_DOMAIN + bill_link_element["href"].lstrip("/")
-
-        bill_sponsors = []
-        sponsors = cols[2].find_all("article", class_="node--type-bill-sponsor")
-        for sponsor in sponsors:
-            sponsor_name = sponsor.find(
-                "div", class_="field--name-field-full-name-by-last-name"
-            ).text.strip()
-            sponsor_title_element = sponsor.find(
-                "div", class_="field--name-field-sponsor-role"
+        try:
+            bill_info_list.append(transform_row(parliament, row))
+        except (AttributeError, IndexError, KeyError, TypeError):
+            logging.warning(
+                f"Skipping a bill row in {parliament} that could not be parsed: {row.get_text(' ', strip=True)[:100]}"
             )
-            sponsor_title = (
-                sponsor_title_element.text.strip() if sponsor_title_element else ""
-            )
-            bill_sponsors.append(SponsorInfo(name=sponsor_name, title=sponsor_title))
-
-        bill_info_list.append(
-            BillInfo(parliament, bill_number, bill_title, url_title, bill_sponsors)
-        )
 
     return bill_info_list
+
+
+def transform_row(parliament: str, row) -> BillInfo:
+    cols = row.find_all("td")
+    bill_number = cols[0].text.strip()
+    bill_link_element = cols[1].find("a")
+    bill_title = bill_link_element.text.strip() if bill_link_element else ""
+    url_title = ROOT_DOMAIN + bill_link_element["href"].lstrip("/")
+
+    bill_sponsors = []
+    sponsors = cols[2].find_all("article", class_="node--type-bill-sponsor")
+    for sponsor in sponsors:
+        sponsor_name = sponsor.find(
+            "div", class_="field--name-field-full-name-by-last-name"
+        ).text.strip()
+        sponsor_title_element = sponsor.find(
+            "div", class_="field--name-field-sponsor-role"
+        )
+        sponsor_title = (
+            sponsor_title_element.text.strip() if sponsor_title_element else ""
+        )
+        bill_sponsors.append(SponsorInfo(name=sponsor_name, title=sponsor_title))
+
+    return BillInfo(parliament, bill_number, bill_title, url_title, bill_sponsors)
 
 
 def load(bills_data: List[BillInfo]):

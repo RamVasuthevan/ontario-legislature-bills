@@ -1,11 +1,14 @@
 import logging
 import time
 
+import requests
+
 from src import bills, log_config, parliaments, statuses
 
 log_config.configure_logging()
 
 WAIT_SECONDS = 1
+MAX_FAILED_STATUS_SHARE = 0.05
 
 
 def main():
@@ -41,6 +44,9 @@ def main():
         f"Bill data extraction and transformation completed. {len(all_bill_data)} records extracted."
     )
 
+    if not all_bill_data:
+        raise RuntimeError("No bills were parsed; not overwriting the saved data.")
+
     bills.load(all_bill_data)
     logging.info(
         f"Detailed bill data saved to '{bills.CSV_FILENAME}' successfully!"
@@ -48,17 +54,28 @@ def main():
 
 
     all_status_data = []
+    failed_statuses = 0
     logging.info("Starting the extraction process for status data.")
     for bill in all_bill_data:
         logging.info(
             f"Extracting status data for Bill {bill.bill_number}, {bill.bill_title}, {bill.parliament} from {bill.url_title+statuses.STATUS_URL_SUFFIX}"
         )
 
-        status_html_content = statuses.extract(bill.url_title)
+        try:
+            status_html_content = statuses.extract(bill.url_title)
+        except requests.RequestException as error:
+            logging.warning(f"Skipping status for Bill {bill.bill_number} in {bill.parliament}: {error}")
+            failed_statuses += 1
+            time.sleep(WAIT_SECONDS)
+            continue
         time.sleep(WAIT_SECONDS)
         status_data = statuses.transform(bill.parliament, bill.bill_number, bill.bill_title, status_html_content)
         all_status_data.extend(status_data)
-    logging.info("Status data extraction and transformation completed. {len(all_status_data)} records extracted.")
+    logging.info(f"Status data extraction and transformation completed. {len(all_status_data)} records extracted.")
+    if failed_statuses > MAX_FAILED_STATUS_SHARE * len(all_bill_data):
+        raise RuntimeError(
+            f"Status pages failed for {failed_statuses} of {len(all_bill_data)} bills; not saving."
+        )
 
     statuses.load(all_status_data)
     logging.info(f"Status data saved to '{statuses.CSV_FILENAME}' successfully!")

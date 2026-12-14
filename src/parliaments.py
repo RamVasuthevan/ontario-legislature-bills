@@ -3,15 +3,14 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import List
 
-import requests
 from bs4 import BeautifulSoup
 
-from src import log_config
+from src import fetch, log_config
 
 log_config.configure_logging()
 
 ROOT_DOMAIN: str = "https://www.ola.org/"
-PARLIAMENTS_URL: str = ROOT_DOMAIN + "en/legislative-business/bills"
+PARLIAMENTS_URL: str = ROOT_DOMAIN + "en/legislative-business/bills/all"
 CSV_FILENAME: str = "parliaments.csv"
 
 
@@ -24,14 +23,12 @@ class ParliamentInfo:
 
 
 def extract() -> str:
-    response = requests.get(PARLIAMENTS_URL)
-    response.raise_for_status()
-    return response.text
+    return fetch.get(PARLIAMENTS_URL)
 
 
 def transform(html_content: str) -> List[ParliamentInfo]:
     soup = BeautifulSoup(html_content, "html.parser")
-    table = soup.select_one("#block-de-theme-content > article > div > div > table")
+    table = soup.find("table")
     rows = table.find_all("tr")[1:]
 
     bills_data = []

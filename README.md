@@ -6,3 +6,7 @@ To run code and update all data:
 ```
 pipenv run python -m src.main
 ```
+
+## Archive Notes
+
+I never really cared about this project and never really got to work properly, so I am just going to archive it
